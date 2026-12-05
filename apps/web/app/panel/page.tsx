@@ -207,7 +207,9 @@ export default async function PanelDashboardPage() {
                     </span>
                   </div>
                   {failed && j.error ? (
-                    <p className="mt-1 break-words font-mono text-xs text-flame-400/80">{j.error}</p>
+                    <p className="mt-1 break-words font-mono text-xs text-flame-400/80">
+                      {j.error}
+                    </p>
                   ) : null}
                 </li>
               );
