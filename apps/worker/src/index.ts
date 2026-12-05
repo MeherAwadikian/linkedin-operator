@@ -139,6 +139,8 @@ async function main(): Promise<void> {
       job.type.startsWith('campaign.') ||
       job.type.startsWith('post_campaign.') ||
       job.type.startsWith('like_campaign.') ||
+      job.type.startsWith('message_campaign.') ||
+      job.type.startsWith('comment_campaign.') ||
       job.type.startsWith('email'))
       ? operator.handle(job)
       : handleJob(job);
