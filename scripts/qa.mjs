@@ -4,14 +4,15 @@
  *
  * Runs, in order:
  *   1. pnpm typecheck      (all workspaces)
- *   2. pnpm test           (all unit tests)
- *   3. Playwright e2e      (apps/web, against a local dev server)
+ *   2. pnpm lint           (Prettier check, all workspaces)
+ *   3. pnpm test           (all unit tests)
+ *   4. Playwright e2e      (apps/web, against a local dev server)
  * then prints a per-control PASS/FAIL summary parsed from the Playwright JSON
  * report. Exit code is non-zero if any stage fails.
  *
  * The e2e stage needs env for the dev server (Supabase URL/anon key and the
  * operator login; see apps/web/QA.md). When that env is missing the stage is
- * reported as SKIP with the reason, and qa still fails typecheck/unit errors.
+ * reported as SKIP with the reason, and qa still fails typecheck/lint/unit errors.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -76,9 +77,10 @@ function collectControls(node, out = []) {
 const summary = [];
 let failed = false;
 
-// 1 + 2: typecheck and unit tests across the workspace.
+// 1-3: typecheck, lint and unit tests across the workspace.
 for (const [label, args] of [
   ['Typecheck (pnpm typecheck)', ['typecheck']],
+  ['Lint (pnpm lint)', ['lint']],
   ['Unit tests (pnpm test)', ['test']],
 ]) {
   const ok = run(label, PNPM, args);
@@ -86,7 +88,7 @@ for (const [label, args] of [
   if (!ok) failed = true;
 }
 
-// 3: e2e.
+// 4: e2e.
 const envCheck = e2eEnvReady();
 if (!envCheck.ok) {
   console.log(`\n${bold('=== E2E (Playwright) ===')}`);
