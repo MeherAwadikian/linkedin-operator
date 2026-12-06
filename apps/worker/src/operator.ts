@@ -104,6 +104,15 @@ export class LinkedInOperator {
   }
 
   private async ensureSession(): Promise<Session> {
+    // The headful window can be closed by hand (e.g. while logging in over
+    // Remote Desktop). A closed page makes every later job fail, so drop the
+    // dead session and launch a fresh one. Closing the old context first
+    // releases the profile lock on userDataDir.
+    if (this.session?.page.isClosed()) {
+      await this.session.close().catch(() => {});
+      this.session = null;
+      this.loggedIn = false;
+    }
     if (!this.session) {
       this.session = await launchSession({
         userDataDir: this.cfg.userDataDir,
