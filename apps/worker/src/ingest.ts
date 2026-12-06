@@ -21,6 +21,8 @@ export interface IngestConfig {
   port: number;
   redactor: Redactor;
   log: (event: string, data?: Record<string, unknown>) => void;
+  /** Brings the worker's browser forward on LinkedIn (POST /open-linkedin). */
+  openLinkedIn?: () => Promise<'signed_in' | 'signed_out'>;
 }
 
 /**
@@ -46,7 +48,8 @@ export function startIngestServer(cfg: IngestConfig): Server {
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse, cfg: IngestConfig): Promise<void> {
-  if (req.method !== 'POST' || req.url !== '/store-secret') {
+  const route = req.method === 'POST' ? req.url : undefined;
+  if (route !== '/store-secret' && !(route === '/open-linkedin' && cfg.openLinkedIn)) {
     res.writeHead(404);
     res.end();
     return;
@@ -56,6 +59,15 @@ async function handle(req: IncomingMessage, res: ServerResponse, cfg: IngestConf
   if (typeof presented !== 'string' || !secretsEqual(presented, cfg.token)) {
     res.writeHead(401);
     res.end();
+    return;
+  }
+
+  // Sign-in helper (setup/host/linkedin-signin.ps1): no body, just focus the
+  // worker's window on the right LinkedIn page and report the session state.
+  if (route === '/open-linkedin' && cfg.openLinkedIn) {
+    const linkedin = await cfg.openLinkedIn();
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ linkedin }));
     return;
   }
 
