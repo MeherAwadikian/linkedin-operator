@@ -1219,6 +1219,42 @@ export class LinkedInOperator {
     await this.setStatus(userId, 'checkpoint', reason);
   }
 
+  /**
+   * LinkedIn sign-in state of the worker's OWN browser profile, for the
+   * heartbeat. Reads cookies only (no navigation), so it never disturbs a
+   * running job. `li_at` is LinkedIn's session cookie; the value is not read
+   * or logged, only whether a non-expired one exists.
+   */
+  async linkedinStatus(): Promise<'signed_in' | 'signed_out' | 'browser_closed'> {
+    if (!this.session || this.session.page.isClosed()) return 'browser_closed';
+    try {
+      const cookies = await this.session.context.cookies('https://www.linkedin.com');
+      const nowSec = Date.now() / 1000;
+      const live = cookies.some(
+        (c) => c.name === 'li_at' && c.value !== '' && (c.expires === -1 || c.expires > nowSec),
+      );
+      return live ? 'signed_in' : 'signed_out';
+    } catch {
+      return 'browser_closed';
+    }
+  }
+
+  /**
+   * Bring the worker's window forward on the right LinkedIn page so the
+   * operator signs in to the profile the worker actually uses (not their
+   * everyday Chrome). Opens the browser if it is not running yet.
+   */
+  async openSignIn(): Promise<'signed_in' | 'signed_out'> {
+    const { page } = await this.ensureSession();
+    const status = await this.linkedinStatus();
+    const target =
+      status === 'signed_in' ? 'https://www.linkedin.com/feed/' : 'https://www.linkedin.com/login';
+    await page.goto(target, { waitUntil: 'domcontentloaded' });
+    await page.bringToFront();
+    this.cfg.log('worker.signin_window_opened', { linkedin: status });
+    return status === 'signed_in' ? 'signed_in' : 'signed_out';
+  }
+
   async close(): Promise<void> {
     await this.session?.close();
     this.session = null;

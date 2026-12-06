@@ -1,6 +1,7 @@
 import {
   CheckCircle2,
   CircleDashed,
+  KeyRound,
   Heart,
   MessageSquareText,
   Newspaper,
@@ -49,7 +50,7 @@ export default async function PanelDashboardPage() {
   const [heartbeatRes, jobsRes, ...countRes] = await Promise.all([
     app
       .from('worker_heartbeats')
-      .select('id,last_beat')
+      .select('id,last_beat,info')
       .order('last_beat', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -66,6 +67,19 @@ export default async function PanelDashboardPage() {
   const loadError = Boolean(heartbeatRes.error || jobsRes.error || countRes.some((r) => r.error));
   const lastBeat = heartbeatRes.data?.last_beat as string | undefined;
   const workerFresh = lastBeat ? Date.now() - new Date(lastBeat).getTime() < 30_000 : false;
+  // The worker reports whether ITS OWN browser profile is signed in to LinkedIn
+  // (heartbeat info.linkedin). Only trusted while the heartbeat is fresh.
+  const linkedinState = workerFresh
+    ? ((heartbeatRes.data?.info as { linkedin?: string } | null)?.linkedin ?? 'unknown')
+    : 'unknown';
+  const linkedinLabel =
+    linkedinState === 'signed_in'
+      ? 'LinkedIn signed in'
+      : linkedinState === 'signed_out'
+        ? 'LinkedIn not signed in'
+        : linkedinState === 'browser_closed'
+          ? 'LinkedIn: browser not open'
+          : 'LinkedIn: unknown';
   const jobs = (jobsRes.data ?? []) as Array<{
     id: string;
     type: string;
@@ -127,6 +141,28 @@ export default async function PanelDashboardPage() {
                 )}
                 <span className={workerFresh ? 'font-semibold text-green-400' : 'text-chrome-600'}>
                   {workerFresh ? 'Worker online' : 'Worker offline'}
+                </span>
+              </span>
+              <span
+                className="inline-flex items-center gap-1.5"
+                data-testid="linkedin-status"
+                data-state={linkedinState}
+                title="Sign-in state of the worker's own Chrome profile (use the 'Sign in to LinkedIn (worker)' shortcut on the VM)"
+              >
+                <KeyRound
+                  className={`h-3.5 w-3.5 ${linkedinState === 'signed_in' ? 'text-green-400' : linkedinState === 'signed_out' ? 'text-flame-400' : 'text-chrome-600'}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={
+                    linkedinState === 'signed_in'
+                      ? 'font-semibold text-green-400'
+                      : linkedinState === 'signed_out'
+                        ? 'font-semibold text-flame-400'
+                        : 'text-chrome-600'
+                  }
+                >
+                  {linkedinLabel}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -207,7 +243,9 @@ export default async function PanelDashboardPage() {
                     </span>
                   </div>
                   {failed && j.error ? (
-                    <p className="mt-1 break-words font-mono text-xs text-flame-400/80">{j.error}</p>
+                    <p className="mt-1 break-words font-mono text-xs text-flame-400/80">
+                      {j.error}
+                    </p>
                   ) : null}
                 </li>
               );

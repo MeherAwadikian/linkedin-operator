@@ -97,15 +97,6 @@ async function main(): Promise<void> {
   const masterKey = masterRaw ? loadMasterKey(masterRaw) : null;
   const ingestToken = process.env.WORKER_INGEST_TOKEN;
 
-  // Secret-ingest endpoint: only when the DB + master key + shared token exist.
-  if (sb && masterKey && ingestToken) {
-    startIngestServer({ sb, masterKey, token: ingestToken, port: INGEST_PORT, redactor, log });
-  } else {
-    log('worker.ingest_disabled', {
-      reason: 'needs Supabase + VAULT_MASTER_KEY + WORKER_INGEST_TOKEN',
-    });
-  }
-
   // LinkedIn operator (Playwright). Handles linkedin.* jobs when the DB + master
   // key are present; otherwise those jobs fall through to the no-op handler.
   const operator =
@@ -113,6 +104,23 @@ async function main(): Promise<void> {
       ? new LinkedInOperator({ sb, masterKey, userDataDir: BROWSER_DIR, headless: HEADLESS, log })
       : null;
   log('worker.operator', { linkedin: operator ? 'ready' : 'disabled', headless: HEADLESS });
+
+  // Secret-ingest endpoint: only when the DB + master key + shared token exist.
+  if (sb && masterKey && ingestToken) {
+    startIngestServer({
+      sb,
+      masterKey,
+      token: ingestToken,
+      port: INGEST_PORT,
+      redactor,
+      log,
+      openLinkedIn: operator ? () => operator.openSignIn() : undefined,
+    });
+  } else {
+    log('worker.ingest_disabled', {
+      reason: 'needs Supabase + VAULT_MASTER_KEY + WORKER_INGEST_TOKEN',
+    });
+  }
 
   // Browser-automation preflight: launch + close a blank page so a broken
   // browser install is loud at boot, not at the first queued LinkedIn action.
@@ -165,7 +173,10 @@ async function main(): Promise<void> {
       return;
     }
     heartbeatInFlight = true;
-    void heartbeat(sb, WORKER_ID, { beat }, new Date().toISOString())
+    // `linkedin` lets the panel show whether the worker's own browser profile
+    // is signed in (cookie check only; see LinkedInOperator.linkedinStatus).
+    void (operator ? operator.linkedinStatus() : Promise.resolve('disabled'))
+      .then((linkedin) => heartbeat(sb, WORKER_ID, { beat, linkedin }, new Date().toISOString()))
       .then(() => {
         log('worker.heartbeat', { beat });
       })
